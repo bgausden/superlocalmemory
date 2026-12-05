@@ -57,7 +57,7 @@ def limits(request, monkeypatch):
     monkeypatch.setattr(remote_conn_guard, "MAX_OPEN_CONNECTIONS", 3)
 
 
-def _run(scenario) -> None:
+def _run(scenario, loop_factory=None) -> None:
     info = remote_commands.tls_init(["localhost"], ["127.0.0.1"], 30, force=True)
     port = _port()
     cfg = remote_listener.RemoteListenerConfig(
@@ -68,7 +68,18 @@ def _run(scenario) -> None:
     sock = remote_listener.bind_socket("127.0.0.1", port)
     tls = ssl.create_default_context(cafile=info["ca"])
 
-    async def connect(*, raw: bool = False):
+    async def connect(*, raw: bool = False, early: bool = False):
+        if early:  # the ClientHello is already waiting when the server accepts
+            def handshake():
+                with socket.create_connection(("127.0.0.1", port), timeout=5) as raw_sock:
+                    with tls.wrap_socket(raw_sock, server_hostname="localhost") as conn:
+                        conn.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n"
+                                     b"Connection: close\r\n\r\n")
+                        return conn.recv(64)
+
+            reply = asyncio.get_running_loop().run_in_executor(None, handshake)
+            time.sleep(0.3)  # block the server's loop: connect and ClientHello queue up
+            return await reply
         if raw:  # TCP only: the caller never starts the TLS handshake
             return await asyncio.open_connection("127.0.0.1", port)
         return await asyncio.open_connection("127.0.0.1", port, ssl=tls,
@@ -88,7 +99,7 @@ def _run(scenario) -> None:
             await asyncio.wait_for(task, 15)
 
     try:
-        asyncio.run(outer())
+        asyncio.run(outer(), loop_factory=loop_factory)
     finally:
         sock.close()
 
@@ -254,6 +265,22 @@ def test_pipelined_requests_are_answered_and_the_counts_come_back(limits, monkey
             await asyncio.sleep(0.2)
 
     _run(scenario)
+
+
+@pytest.mark.parametrize("loop", ["asyncio", "uvloop"])
+def test_a_client_hello_sent_with_the_tcp_handshake_completes_tls(limits, loop) -> None:
+    """uvloop starts reading as soon as the gate's connection_made returns, so a
+    ClientHello already queued reaches the gate before start_tls; it must still
+    get to the TLS layer (it used to sit in the gate until the handshake timed out)."""
+    factory = None
+    if loop == "uvloop":
+        uvloop = pytest.importorskip("uvloop")
+        factory = uvloop.new_event_loop
+
+    async def scenario(connect):
+        assert (await connect(early=True)).startswith(b"HTTP/1.1 ")
+
+    _run(scenario, factory)
 
 
 def test_a_flood_before_the_hand_over_closes_the_connection(monkeypatch) -> None:

@@ -198,9 +198,14 @@ def tls_gate_protocol_class(context: ssl.SSLContext, base: type | None = None) -
                 transport.abort()  # type: ignore[attr-defined]
                 return
             limits.handshaking.add(self)
-            # Nothing is read until the TLS layer is in place.
+            # Nothing is read until the TLS layer is in place - except that
+            # uvloop starts reading as soon as this method returns, whatever
+            # pause_reading() said, so a ClientHello sent straight after the TCP
+            # handshake can reach data_received() first. _pass_early_bytes runs
+            # right after _handshake's first step and gives it to the TLS layer.
             transport.pause_reading()  # type: ignore[attr-defined]
             self._task = self._loop.create_task(self._handshake())
+            self._loop.call_soon(self._pass_early_bytes)
 
         def data_received(self, data: bytes) -> None:
             self._pending_bytes += len(data)
@@ -253,6 +258,41 @@ def tls_gate_protocol_class(context: ssl.SSLContext, base: type | None = None) -
                 self._give_up()
                 return
             self._hand_over(tls)
+
+        def _pass_early_bytes(self) -> None:
+            """Runs straight after ``_handshake`` has called ``start_tls``.
+
+            start_tls has made the TLS layer the transport's protocol, paused
+            reading and scheduled the layer's connection_made and then
+            resume_reading. Whatever is in ``_pending`` now was read before
+            that, so it is raw TLS data. It is fed to the layer right after those
+            two calls, in the same loop pass, before the transport reads again.
+            """
+            transport = self._transport
+            if transport is None or transport.is_closing() or not self._pending:
+                return
+            tls_layer = transport.get_protocol()
+            if tls_layer is self:  # start_tls never took the transport
+                return
+            early = b"".join(self._pending)
+            self._pending, self._pending_bytes = [], 0
+            self._loop.call_soon(self._feed_tls_layer, tls_layer, early)
+
+        def _feed_tls_layer(self, tls_layer: Any, data: bytes) -> None:
+            if self._transport is None or self._transport.is_closing():
+                return
+            try:
+                view = memoryview(data)
+                while view:
+                    buf = tls_layer.get_buffer(len(view))
+                    n = min(len(buf), len(view))
+                    buf[:n] = view[:n]
+                    tls_layer.buffer_updated(n)
+                    view = view[n:]
+            except Exception as exc:  # noqa: BLE001 - never leave it half-open
+                logger.debug("Remote listener: early TLS data was refused (%s).",
+                             type(exc).__name__)
+                self._give_up()
 
         def _give_up(self) -> None:
             limits.handshaking.discard(self)
