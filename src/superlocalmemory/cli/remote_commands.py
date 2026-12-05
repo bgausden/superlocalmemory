@@ -81,14 +81,22 @@ def _subject_alt_names(names: list[str], ips: list[str]):
 
 
 def _name_constraints(names: list[str], ips: list[str]):
+    """Permitted subtrees: DNS names only.
+
+    IP name constraints are deliberately omitted. BoringSSL — and therefore
+    Bun, which OpenCode uses for its own HTTP client — refuses a CA that
+    carries an IP name constraint ("unsupported name constraint type"), so
+    every OpenCode client would fail the handshake even though Node, curl and
+    Python accept it. The leaf certificate still names the address in its SAN,
+    and the client still verifies that SAN, so an IP caller is not made
+    weaker; only a stolen CA key could now vouch for an address it was not
+    issued for, which the DNS constraint continues to prevent for names.
+    """
     from cryptography import x509
 
     permitted = [x509.DNSName(n.lower().rstrip(".")) for n in names]
-    for ip in ips:
-        addr = ipaddress.ip_address(ip)
-        permitted.append(x509.IPAddress(ipaddress.ip_network(
-            f"{addr}/{32 if addr.version == 4 else 128}")))
-    return x509.NameConstraints(permitted_subtrees=permitted, excluded_subtrees=None)
+    return x509.NameConstraints(permitted_subtrees=permitted or None,
+                                excluded_subtrees=None)
 
 
 def make_ca(names: list[str], ips: list[str]):
