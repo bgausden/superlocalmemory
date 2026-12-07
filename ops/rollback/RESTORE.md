@@ -36,5 +36,7 @@ slm config set llm.reasoning_effort ""   # unset → provider default
 ## Source of truth
 
 Venv snapshots are a convenience. The reproducible record is git:
-effort-tiering (`4d9a98df`), unification (see `git log --oneline`),
-all on `main`.
+effort tiering is on `main` as the reviewed port `b3e8beaf`
+(`feat(llm): llm.reasoning_effort reaches the outgoing OpenRouter request`).
+The pre-port commits (`4d9a98df` and related) are kept only on
+`backup/main-pre-rebase-20261207-161924`. See `git log --oneline` on `main`.

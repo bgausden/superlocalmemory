@@ -74,7 +74,18 @@ CASES: list[tuple[str, list[str]]] = [
 
 
 def _key() -> str:
-    return json.load(open("/Users/barryg/.superlocalmemory/mode_c.json"))["llm"]["api_key"]
+    """The Mode-C key from the same config.json slm itself reads.
+
+    Uses SLMConfig.load() with its default path, so the data-root rules
+    (SLM_DATA_DIR and friends) apply exactly as they do for the daemon. Never
+    prints the key; fails with a clear message if no key is configured.
+    """
+    from superlocalmemory.core.config import SLMConfig
+
+    key = (SLMConfig.load().llm.api_key or "").strip()
+    if not key:
+        sys.exit("No llm.api_key in slm config; set it with slm before running the A/B.")
+    return key
 
 
 def _call(key: str, system: str, prompt: str, effort: str | None) -> dict:
