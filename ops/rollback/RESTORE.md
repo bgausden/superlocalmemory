@@ -10,8 +10,8 @@ belong in history. The procedures below are the durable part.
 Paths used below:
 
 ```bash
-REPO=/Users/barryg/Git/superlocalmemory
-SITE=/Users/barryg/.local/pipx/venvs/superlocalmemory/lib/python3.14/site-packages
+REPO=$HOME/Git/superlocalmemory
+SITE=$HOME/.local/pipx/venvs/superlocalmemory/lib/python3.14/site-packages
 SP=$SITE/superlocalmemory          # the installed package directory
 WORK=$HOME/slm-restore-work        # extraction scratch; delete after a restore
 ```

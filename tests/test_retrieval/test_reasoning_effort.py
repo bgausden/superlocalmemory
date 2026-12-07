@@ -215,6 +215,7 @@ class TestConfigSetCli:
     def test_set_persists_and_loads(self, tmp_path, monkeypatch):
         import json
         from argparse import Namespace
+
         from superlocalmemory.cli.commands import cmd_config
         from superlocalmemory.core.config import SLMConfig
         monkeypatch.setenv("SLM_DATA_DIR", str(tmp_path))
@@ -231,6 +232,7 @@ class TestConfigSetCli:
 
     def test_invalid_rejected(self, tmp_path, monkeypatch):
         from argparse import Namespace
+
         from superlocalmemory.cli.commands import cmd_config
         monkeypatch.setenv("SLM_DATA_DIR", str(tmp_path))
         with pytest.raises(SystemExit) as exc:
@@ -243,6 +245,7 @@ class TestConfigSetCli:
         loader -> backbone -> the bytes handed to the transport."""
         import json
         from argparse import Namespace
+
         from superlocalmemory.cli.commands import cmd_config
         from superlocalmemory.core.config import SLMConfig
         monkeypatch.setenv("SLM_DATA_DIR", str(tmp_path))
@@ -341,6 +344,7 @@ class TestChatStreamCarriesEffort:
 
     def test_openrouter_stream_payload_has_reasoning(self):
         import asyncio
+
         from superlocalmemory.server.routes import chat
 
         captured: dict = {}
@@ -380,6 +384,7 @@ class TestChatStreamCarriesEffort:
 
     def test_non_openrouter_stream_ignores_effort(self):
         import asyncio
+
         from superlocalmemory.server.routes import chat
 
         captured: dict = {}

@@ -22,10 +22,9 @@ pytest-asyncio plugin is required.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -177,8 +176,9 @@ class TestSummarizerRouting:
         A dataclass-level assertion is blind to this — an empty deployment
         still builds a request URL, just a malformed one.
         """
-        import superlocalmemory.llm.backbone as backbone_mod
         import httpx
+
+        import superlocalmemory.llm.backbone as backbone_mod
 
         attempted = []
 
@@ -287,6 +287,7 @@ class TestChatStreamEffort:
 
     def test_resolver_precedence_shared_with_backbone(self):
         import os
+
         from superlocalmemory.llm.backbone import LLMBackbone
         os.environ.pop("SLM_REASONING_EFFORT", None)
         assert LLMBackbone._resolve_reasoning_effort(None, "low") == "low"
