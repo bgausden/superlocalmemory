@@ -44,7 +44,12 @@ class Summarizer:
         if self._mode in ("b", "c") and self._has_llm():
             try:
                 prompt = self._cluster_prompt(texts[:10])
-                return self._call_llm(prompt, max_tokens=150)
+                summary = self._call_llm(prompt, max_tokens=150)
+                # Fail open: a refusal or empty completion takes the heuristic,
+                # never an empty cluster label.
+                if summary:
+                    return summary
+                logger.info("LLM cluster summary was empty, using heuristic")
             except Exception as exc:
                 logger.warning("LLM cluster summary failed, using heuristic: %s", exc)
         return self._heuristic_summary(texts[:5])
@@ -92,6 +97,26 @@ class Summarizer:
     # LLM calls (Mode B/C)
     # ------------------------------------------------------------------
 
+    def _summary_config(self):
+        """The ``config.llm`` this summary call should use.
+
+        One override, and only one: the timeout. The recall hot path cannot
+        wait out the backbone's 60s default, so summaries get 30s local / 20s
+        cloud. The model is whatever the user configured, full stop: a fallback
+        id here would be a provider-crossing default (an Ollama tag sent to
+        OpenAI, an OpenRouter slug sent into Azure's deployment URL path).
+        Non-dataclass configs (test doubles) pass through untouched.
+        """
+        llm_cfg = getattr(self._config, "llm", None)
+        if llm_cfg is None:
+            return None
+        timeout = 30.0 if self._mode == "b" else 20.0
+        try:
+            import dataclasses
+            return dataclasses.replace(llm_cfg, timeout_seconds=timeout)
+        except Exception:  # noqa: BLE001 — doubles keep working in tests
+            return llm_cfg
+
     def _backbone(self):
         """The configured provider, and only the configured provider.
 
@@ -103,15 +128,26 @@ class Summarizer:
         """
         from superlocalmemory.llm.backbone import LLMBackbone
 
-        llm_config = getattr(self._config, "llm", None)
+        llm_config = self._summary_config()
         if llm_config is None or not getattr(llm_config, "provider", ""):
+            return None
+        if not (getattr(llm_config, "model", "") or "").strip():
+            # Fail closed: a provider with no model is a misconfiguration.
+            # Report it and take the heuristic rather than guessing an id the
+            # user did not choose (and may be billed for).
+            logger.warning(
+                "Summarizer: provider %r is set but no model is configured; "
+                "using heuristic summaries until a model is set.",
+                llm_config.provider,
+            )
             return None
         try:
             backbone = LLMBackbone(llm_config)
         except Exception as exc:  # noqa: BLE001 — summaries never crash the caller
             logger.warning("Summarizer: LLM provider not usable: %s", exc)
             return None
-        return backbone if backbone.is_available() else None
+        probe = getattr(backbone, "is_available", None)
+        return backbone if probe is None or probe() else None
 
     def _has_llm(self) -> bool:
         """True in Mode B/C when the configured provider is ready."""

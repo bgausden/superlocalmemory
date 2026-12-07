@@ -220,7 +220,15 @@ async def _stream_mode_bc(
             yield event
         return
 
-    # Stream from provider
+    # Stream from provider. Reasoning tier resolved once per request (not per
+    # token). Dashboard streaming stays on its direct-POST path for progressive
+    # tokens — routing it through the accumulate-first backbone would hold the
+    # first token until full completion. Only the tier key is shared, via the
+    # static resolver (same precedence as the backbone).
+    from superlocalmemory.llm.backbone import LLMBackbone
+    _effort = LLMBackbone._resolve_reasoning_effort(
+        None, getattr(config.llm, "reasoning_effort", ""),
+    )
     try:
         if provider == "ollama":
             async for token in _stream_ollama(messages, model, api_base):
@@ -228,6 +236,7 @@ async def _stream_mode_bc(
         else:
             async for token in _stream_openai_compat(
                 messages, model, api_key, api_base, provider,
+                reasoning_effort=_effort,
             ):
                 yield _sse_event("token", token)
     except httpx.ConnectError:
@@ -278,9 +287,14 @@ async def _stream_ollama(
 
 async def _stream_openai_compat(
     messages: list, model: str, api_key: str,
-    api_base: str, provider: str,
+    api_base: str, provider: str, reasoning_effort: str = "",
 ) -> AsyncGenerator[str, None]:
-    """Stream tokens from OpenAI-compatible API (OpenAI, Azure, OpenRouter)."""
+    """Stream tokens from OpenAI-compatible API (OpenAI, Azure, OpenRouter).
+
+    ``reasoning_effort`` is applied OpenRouter-only (unified ``reasoning``
+    param); other providers ignore it — their shapes differ. Deliberately NOT
+    routed through LLMBackbone: streaming must yield progressively.
+    """
     if provider == "azure":
         url = api_base  # Azure uses full deployment URL
         headers = {"api-key": api_key, "Content-Type": "application/json"}
@@ -306,6 +320,13 @@ async def _stream_openai_compat(
         "max_tokens": 1024,
         "temperature": 0.3,
     }
+    # Tier thinking on OpenRouter only; silently dropped elsewhere. Validated
+    # against the gateway set — unknown values must not reach the wire
+    # (OpenRouter would remap them without telling us).
+    from superlocalmemory.llm.backbone import _REASONING_EFFORTS
+    if (provider == "openrouter" and reasoning_effort
+            and reasoning_effort in _REASONING_EFFORTS):
+        payload["reasoning"] = {"effort": reasoning_effort}
 
     # Through the outbound gate: the provider receives the question and the
     # recalled memories with every credential replaced.

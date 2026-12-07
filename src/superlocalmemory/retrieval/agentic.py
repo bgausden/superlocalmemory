@@ -36,6 +36,20 @@ _SUFFICIENCY_SCORE_THRESHOLD = 0.6
 # temporal queries by generating entity+action sub-queries.
 _SKIP_TYPES: frozenset[str] = frozenset()  # No types skipped
 
+#: Reasoning tier for the sufficiency verdict only (a 1-word/JSON judgment on
+#: <=5 facts). "low" deliberates enough while cutting thinking ~4x vs the
+#: provider default ("high" burned 1048 tokens and truncated the verdict on an
+#: 8-finding prompt; "low" answered cleanly in 263). Query REFINEMENT stays on
+#: the provider default until round-2 lift is measured high-vs-low — open-ended
+#: generation is where weaker deliberation could narrow recall.
+_ROUTINE_EFFORT = "low"
+
+#: Output headroom for judgment calls. Reasoning bills against max_tokens, so
+#: the old 128/256 budgets truncated verdicts on anything ambiguous
+#: (finish_reason=length, empty body). Unused headroom is unbilled.
+_SUFFICIENCY_MAX_TOKENS = 512
+_REFINE_MAX_TOKENS = 1024
+
 _SUFFICIENCY_SYSTEM = (
     "You evaluate whether retrieved context is sufficient to answer a query. "
     'Respond ONLY with JSON: {"is_sufficient": true/false, "missing_information": "..."}'
@@ -53,7 +67,8 @@ class LLMBackend(Protocol):
     @property
     def is_available(self) -> bool: ...
     def generate(self, prompt: str, system: str = "",
-                 max_tokens: int = 512, temperature: float = 0.0) -> Any: ...
+                 max_tokens: int = 512, temperature: float = 0.0,
+                 reasoning_effort: str | None = None) -> Any: ...
 
 
 class RetrievalEngine(Protocol):
@@ -210,12 +225,21 @@ class AgenticRetriever:
                 )
                 resp = llm.generate(
                     prompt=prompt, system=_SUFFICIENCY_SYSTEM,
-                    max_tokens=128, temperature=0.0,
+                    max_tokens=_SUFFICIENCY_MAX_TOKENS, temperature=0.0,
+                    reasoning_effort=_ROUTINE_EFFORT,
                 )
                 text = getattr(resp, "text", str(resp))
                 parsed = _parse_sufficiency(text)
                 if parsed is not None:
                     return parsed
+                # A clipped verdict parses to None and the check silently falls
+                # back to the score heuristic. Log effort + length so truncation
+                # is visible instead of reading as "no lift".
+                logger.debug(
+                    "Sufficiency verdict unparseable (effort=%s, len=%d, "
+                    "tail=%r) — falling back to score heuristic.",
+                    _ROUTINE_EFFORT, len(text or ""), (text or "")[-60:],
+                )
             except Exception as exc:
                 logger.warning("Sufficiency check failed: %s", exc)
 
@@ -242,7 +266,10 @@ class AgenticRetriever:
                     "Generate 2-3 refined search queries to find missing information."
                 ),
                 system=_REWRITE_SYSTEM,
-                max_tokens=256,
+                # No reasoning_effort: refinement stays on the provider default
+                # until round-2 lift is measured high-vs-low. Headroom because
+                # thinking bills against max_tokens (unbilled unless used).
+                max_tokens=_REFINE_MAX_TOKENS,
                 temperature=0.0,
             )
             parsed = _parse_json_strings(getattr(resp, "text", str(resp)))

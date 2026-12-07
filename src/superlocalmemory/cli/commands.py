@@ -1432,6 +1432,9 @@ def cmd_config(args: Namespace) -> None:
             "injection.enabled", "auto_invoke.enabled",
             # #309: Mode B/C model calls per stored fact (defaults = 4.2.13's).
             "temporal_validator.max_llm_checks", "encoding.context_generation_llm",
+            # Reasoning tier for OpenRouter thinking models ("" = unset =
+            # provider default). Validated below against the gateway set.
+            "llm.reasoning_effort",
         }
         if key not in _ALLOWED_CONFIG_KEYS:
             if use_json:
@@ -1505,6 +1508,25 @@ def cmd_config(args: Namespace) -> None:
             else:
                 print(f"Error: {message}")
             sys.exit(1)
+
+        if key == "llm.reasoning_effort":
+            from superlocalmemory.llm.backbone import _REASONING_EFFORTS
+            sval = str(parsed_value).strip().lower()
+            # "" unsets back to provider default (today's behaviour).
+            if sval not in _REASONING_EFFORTS and sval != "":
+                message = (
+                    f"{key} must be one of: "
+                    f"{', '.join(sorted(_REASONING_EFFORTS))} (or empty to unset)"
+                )
+                if use_json:
+                    from superlocalmemory.cli.json_output import json_print
+                    json_print("config", error={
+                        "code": "INVALID_VALUE", "message": message,
+                    })
+                else:
+                    print(f"Error: {message}")
+                sys.exit(1)
+            parsed_value = sval
 
         _MODEL_KEYS = {
             "evolution.mutation_model", "evolution.verify_model",

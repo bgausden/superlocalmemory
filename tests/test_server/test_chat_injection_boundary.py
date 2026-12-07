@@ -73,8 +73,9 @@ async def test_mode_bc_contains_recalled_attack_in_untrusted_user_evidence(
     _configure_provider(monkeypatch, provider=provider)
     captured: dict[str, list[dict[str, str]]] = {}
 
-    async def fake_stream(messages, *args):
+    async def fake_stream(messages, *args, **kwargs):
         captured["messages"] = messages
+        captured["kwargs"] = kwargs
         yield "safe answer"
 
     monkeypatch.setattr(chat, streamer_name, fake_stream)
