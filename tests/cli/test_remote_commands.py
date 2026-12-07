@@ -110,6 +110,25 @@ def test_ca_name_constraints_reject_a_leaf_for_another_name(tmp_path) -> None:
         thread.join(10)
 
 
+def test_tls_init_accepts_an_ip_without_a_name() -> None:
+    from cryptography import x509
+
+    info = remote_commands.tls_init([], ["127.0.0.1"], 30, force=False)
+    ca_cert = x509.load_pem_x509_certificate(Path(info["ca"]).read_bytes())
+    with pytest.raises(x509.ExtensionNotFound):
+        ca_cert.extensions.get_extension_for_class(x509.NameConstraints)
+
+
+def test_named_ca_constrains_dns_names_only() -> None:
+    from cryptography import x509
+
+    ca_cert, _ = remote_commands.make_ca(["localhost"], ["127.0.0.1"])
+    constraints = ca_cert.extensions.get_extension_for_class(x509.NameConstraints)
+    assert constraints.critical
+    assert constraints.value.permitted_subtrees == [x509.DNSName("localhost")]
+    assert constraints.value.excluded_subtrees is None
+
+
 def test_tls_init_refuses_to_overwrite_without_force_and_keeps_the_ca() -> None:
     first = remote_commands.tls_init(["localhost"], [], 30, force=False)
     with pytest.raises(ValueError):

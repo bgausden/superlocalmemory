@@ -80,8 +80,8 @@ def _subject_alt_names(names: list[str], ips: list[str]):
     return entries
 
 
-def _name_constraints(names: list[str], ips: list[str]):
-    """Permitted subtrees: DNS names only.
+def _name_constraints(names: list[str]):
+    """Permitted subtrees: DNS names only. None when there are no names.
 
     IP name constraints are deliberately omitted. BoringSSL — and therefore
     Bun, which OpenCode uses for its own HTTP client — refuses a CA that
@@ -91,16 +91,21 @@ def _name_constraints(names: list[str], ips: list[str]):
     and the client still verifies that SAN, so an IP caller is not made
     weaker; only a stolen CA key could now vouch for an address it was not
     issued for, which the DNS constraint continues to prevent for names.
+
+    An IP-only CA has nothing to permit, and X.509 does not allow an empty
+    constraint, so it carries none: its stolen key could vouch for any name.
     """
     from cryptography import x509
 
+    if not names:
+        return None
     permitted = [x509.DNSName(n.lower().rstrip(".")) for n in names]
-    return x509.NameConstraints(permitted_subtrees=permitted or None,
+    return x509.NameConstraints(permitted_subtrees=permitted,
                                 excluded_subtrees=None)
 
 
 def make_ca(names: list[str], ips: list[str]):
-    """A CA that can only vouch for the given names and addresses."""
+    """A CA limited to the given DNS names; unconstrained when there are none."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
@@ -111,7 +116,7 @@ def make_ca(names: list[str], ips: list[str]):
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,
                                             "SuperLocalMemory remote access CA")])
     ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
-    cert = (
+    builder = (
         x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
         .public_key(key.public_key()).serial_number(x509.random_serial_number())
         .not_valid_before(now - timedelta(minutes=5))
@@ -122,10 +127,11 @@ def make_ca(names: list[str], ips: list[str]):
             data_encipherment=False, key_agreement=False, key_cert_sign=True,
             crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
         .add_extension(ski, critical=False)
-        .add_extension(_name_constraints(names, ips), critical=True)
-        .sign(key, hashes.SHA256())
     )
-    return cert, key
+    constraints = _name_constraints(names)
+    if constraints is not None:
+        builder = builder.add_extension(constraints, critical=True)
+    return builder.sign(key, hashes.SHA256()), key
 
 
 def make_leaf(ca_cert, ca_key, names: list[str], ips: list[str], days: int):
