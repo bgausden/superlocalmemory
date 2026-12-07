@@ -265,6 +265,10 @@ class LLMConfig:
     temperature: float = 0.0       # Deterministic by default
     max_tokens: int = 4096
     timeout_seconds: float = 60.0
+    # "" = unset = today's wire behaviour (no key sent, provider default
+    # applies — "high" on deepseek-v4.1-flash). Set "low"…"max" to tier
+    # thinking costs; validated in backbone (unknown values dropped).
+    reasoning_effort: str = ""
 
     @property
     def is_available(self) -> bool:
@@ -1574,6 +1578,7 @@ class SLMConfig:
             llm_model=llm_data.get("model", ""),
             llm_api_key=llm_data.get("api_key", ""),
             llm_api_base=llm_data.get("base_url", ""),
+            llm_reasoning_effort=llm_data.get("reasoning_effort", ""),
             embedding_provider=emb_data.get("provider", ""),
             embedding_endpoint=emb_data.get("api_endpoint", ""),
             embedding_key=emb_data.get("api_key", ""),
@@ -1957,6 +1962,10 @@ class SLMConfig:
                 "model": self.llm.model,
                 "api_key": self.llm.api_key,
                 "base_url": self.llm.api_base,
+                # Written only when set: an unset value keeps config.json
+                # byte-identical for every existing install.
+                **({"reasoning_effort": self.llm.reasoning_effort}
+                   if self.llm.reasoning_effort else {}),
             },
             "embedding": {
                 "model_name": self.embedding.model_name,
@@ -2193,6 +2202,7 @@ class SLMConfig:
         llm_model: str = "",
         llm_api_key: str = "",
         llm_api_base: str = "",
+        llm_reasoning_effort: str = "",
         embedding_provider: str = "",
         embedding_endpoint: str = "",
         embedding_key: str = "",
@@ -2296,15 +2306,37 @@ class SLMConfig:
                     dimension=768,
                     provider=_b_provider,
                 )
+            # Provider, model and base_url are resolved together so they cannot
+            # disagree. Resolving the model on its own meant Mode B paired
+            # Ollama's "gemma3:4b" with provider="openai" (and pointed it at
+            # localhost:11434); load() then wrote that disagreement back to
+            # disk on every read. A provider gets its own catalogue id or none
+            # at all -- never another provider's.
+            _b_llm_provider = llm_provider or "ollama"
+            _b_llm_is_ollama = _b_llm_provider == "ollama"
+            # azure and anything unrecognised get "" -- there is no universal
+            # model id for them (azure's is a per-account deployment name), so
+            # an empty model is honest where an invented one is a wrong call.
+            _b_llm_default_model = {
+                "ollama": _catalog.DEFAULT_LOCAL_LLM,
+                "openai": _catalog.OPENAI_LLM,
+                "anthropic": _catalog.ANTHROPIC_LLM,
+                "openrouter": _catalog.DEFAULT_HOSTED_LLM,
+            }.get(_b_llm_provider, "")
             return cls(
                 mode=mode,
                 base_dir=_base,
                 embedding=_b_emb,
                 llm=LLMConfig(
-                    provider=llm_provider or "ollama",
-                    model=llm_model or _catalog.DEFAULT_LOCAL_LLM,
-                    api_base=llm_api_base or "http://localhost:11434",
+                    provider=_b_llm_provider,
+                    model=llm_model or _b_llm_default_model,
+                    # Only Ollama has a local default endpoint; forcing it on a
+                    # hosted provider sent requests to localhost:11434.
+                    api_base=llm_api_base or (
+                        "http://localhost:11434" if _b_llm_is_ollama else ""
+                    ),
                     api_key=llm_api_key or "",
+                    reasoning_effort=llm_reasoning_effort,
                 ),
                 temporal_validator=TemporalValidatorConfig(mode="b"),
                 retrieval=RetrievalConfig(
@@ -2358,6 +2390,7 @@ class SLMConfig:
                 model=c_model,
                 api_key=llm_api_key,
                 api_base=llm_api_base,
+                reasoning_effort=llm_reasoning_effort,
             ),
             temporal_validator=TemporalValidatorConfig(mode="c"),
             channel_weights=ChannelWeights(

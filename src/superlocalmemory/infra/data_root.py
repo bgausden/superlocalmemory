@@ -249,6 +249,11 @@ class DynamicStatePath(os.PathLike[str]):
         except TypeError:
             return False
 
+    def __hash__(self) -> int:
+        # __eq__ without __hash__ would leave the proxy unhashable, breaking
+        # set/dict use wherever a real Path is expected. Delegate both.
+        return hash(self._resolve())
+
     def __getattr__(self, name: str):
         return getattr(self._resolve(), name)
 

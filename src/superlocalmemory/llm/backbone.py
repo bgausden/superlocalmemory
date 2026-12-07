@@ -59,6 +59,15 @@ _SUPPORTED_PROVIDERS = frozenset({"openai", "anthropic", "azure", "ollama", "ope
 _MAX_RETRIES = 3
 _RETRY_BASE_DELAY = 1.0  # seconds, doubles each retry
 
+#: Reasoning efforts accepted on the OpenRouter unified ``reasoning`` param.
+#: Unknown values are dropped (OpenRouter would silently map them to the
+#: nearest level — explicit is better than surprising). "none" is accepted
+#: by the gateway but deepseek-v4.1-flash maps it to its nearest level
+#: ("low"); callers that need zero thought should use a non-reasoning model.
+_REASONING_EFFORTS = frozenset(
+    {"max", "xhigh", "high", "medium", "low", "minimal", "none"}
+)
+
 
 # ---------------------------------------------------------------------------
 # Exceptions
@@ -131,6 +140,11 @@ class LLMBackbone:
         self._timeout = config.timeout_seconds
         self._default_temperature = config.temperature
         self._default_max_tokens = config.max_tokens
+        # Persistent ops default for the reasoning tier ("" = unset = today's
+        # wire behaviour). Precedence: explicit arg > env > this.
+        self._config_effort = (
+            getattr(config, "reasoning_effort", "") or ""
+        ).strip().lower()
         # Set once an Ollama server rejects the think field (HTTP 400), so an
         # old server costs one extra request per process, not one per call.
         self._think_unsupported = False
@@ -211,6 +225,7 @@ class LLMBackbone:
         max_tokens: int | None = None,
         think: bool | None = None,
         *,
+        reasoning_effort: str | None = None,
         attempts: int | None = None,
     ) -> str:
         """Send prompt to the LLM and return generated text.
@@ -223,6 +238,19 @@ class LLMBackbone:
         sends ``think: false`` (content-only answers from thinking
         models); ``None``/``True`` omit the key and keep model defaults.
         ``True`` is never sent: non-thinking models reject it.
+
+        ``reasoning_effort`` — OpenRouter unified reasoning budget
+        ("max"/"xhigh"/"high"/"medium"/"low"/"minimal"). Precedence:
+        explicit arg > SLM_REASONING_EFFORT env > config-file default >
+        unset. Sent ONLY on the OpenRouter path as
+        ``reasoning: {"effort": ...}`` — other providers get nothing
+        (shapes differ; OpenAI-direct would 400). Unset/unknown means
+        today's behaviour: no key sent, provider default applies.
+
+        Cost note: reasoning tokens bill as completion tokens AND count
+        against ``max_tokens`` — a small budget with high effort returns
+        ``finish_reason: length`` with an empty body. Keep headroom:
+        budget well above the expected thinking length.
 
         ``attempts`` caps the tries (default three, with backoff). A caller on
         a write path that has its own fallback passes 1, so a provider that is
@@ -237,12 +265,22 @@ class LLMBackbone:
         _yield_to_recall()
         temp = temperature if temperature is not None else self._default_temperature
         tokens = max_tokens if max_tokens is not None else self._default_max_tokens
-        url, headers, payload = self._build_request(prompt, system, tokens, temp, think)
+        effort = self._resolve_reasoning_effort(reasoning_effort, self._config_effort)
+        # Single source of truth for effort diagnostics: log what is actually
+        # sent (arg > env > config resolved). Callers must not re-derive it.
+        logger.debug(
+            "LLM request provider=%s model=%s reasoning_effort=%r",
+            self._provider, self._model, effort or "provider-default",
+        )
+        url, headers, payload = self._build_request(
+            prompt, system, tokens, temp, think, reasoning_effort=effort,
+        )
         if not is_local_endpoint(url):
             # Memories keep their credentials; a model on another machine
             # never receives them. Decided on the final URL, for every provider.
             url, headers, payload = self._build_request(
                 for_endpoint(prompt, url), for_endpoint(system, url), tokens, temp, think,
+                reasoning_effort=effort,
             )
 
         last_error: Exception | None = None
@@ -287,6 +325,31 @@ class LLMBackbone:
         logger.error("All %d retries exhausted: %s", tries, last_error)
         return ""
 
+    @staticmethod
+    def _resolve_reasoning_effort(
+        effort: str | None, config_default: str = "",
+    ) -> str:
+        """Resolve the effective reasoning effort.
+
+        Precedence: explicit arg > SLM_REASONING_EFFORT env > config-file
+        default > "" (unset = today's wire behaviour: no key sent, provider
+        default applies). Unknown values are dropped with a warning —
+        OpenRouter would map them to the nearest level, and silent
+        remapping hides misconfig. Static so non-backbone call sites
+        (dashboard streaming) share the exact precedence.
+        """
+        raw = (effort or "").strip().lower()
+        if not raw:
+            raw = os.environ.get("SLM_REASONING_EFFORT", "").strip().lower()
+        if not raw:
+            raw = (config_default or "").strip().lower()
+        if not raw:
+            return ""
+        if raw not in _REASONING_EFFORTS:
+            logger.warning("Ignoring unknown reasoning effort %r.", raw)
+            return ""
+        return raw
+
     # -- HTTP transport -----------------------------------------------------
 
     def _send(self, url: str, headers: dict, payload: dict) -> dict:
@@ -323,7 +386,7 @@ class LLMBackbone:
 
     def _build_request(
         self, prompt: str, system: str, max_tokens: int, temperature: float,
-        think: bool | None = None,
+        think: bool | None = None, reasoning_effort: str = "",
     ) -> tuple[str, dict[str, str], dict]:
         """Build provider-specific (url, headers, payload)."""
         builders = {
@@ -334,10 +397,14 @@ class LLMBackbone:
         builder = builders.get(self._provider, self._build_openai)
         if self._provider == "ollama":
             return builder(prompt, system, max_tokens, temperature, think=think)
+        if self._provider in {"openai", "openrouter"}:
+            return builder(prompt, system, max_tokens, temperature,
+                           reasoning_effort=reasoning_effort)
         return builder(prompt, system, max_tokens, temperature)
 
     def _build_openai(
         self, prompt: str, system: str, max_tokens: int, temperature: float,
+        reasoning_effort: str = "",
     ) -> tuple[str, dict[str, str], dict]:
         messages = self._make_messages(system, prompt)
         # V3.5.9: Skip Authorization header when api_key is empty so unauthenticated
@@ -351,6 +418,16 @@ class LLMBackbone:
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
+        # Tiered thinking for OpenRouter automatic-prefix models (e.g.
+        # deepseek-v4.1-flash): routine judgments run at "low" while long
+        # form keeps the default. OpenRouter-only — OpenAI-direct uses a
+        # different reasoning shape and would 400 on this key. Validated
+        # here as well as in _resolve_reasoning_effort so direct builder
+        # calls cannot smuggle unknown levels (OpenRouter would silently
+        # remap them).
+        if (self._provider == "openrouter" and reasoning_effort
+                and reasoning_effort in _REASONING_EFFORTS):
+            payload["reasoning"] = {"effort": reasoning_effort}
         # V3.5.9: If base_url is a bare base (e.g. "http://host:port/v1") without
         # the /chat/completions path, append it — matching OpenAI SDK behaviour and
         # fixing the /v1/v1 duplication reported in issue #29.

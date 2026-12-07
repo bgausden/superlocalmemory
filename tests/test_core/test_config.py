@@ -230,6 +230,111 @@ class TestSLMConfigForMode:
         assert cfg.embedding.ollama_base_url == "http://ollama-box:9999"
 
 
+class TestModeBLLMPairing:
+    """Mode B must never pair one provider's model with another provider.
+
+    The template used to default the model to Ollama's ``gemma3:4b`` and the
+    endpoint to localhost:11434 regardless of provider, so a Mode B install
+    configured for openai/anthropic/azure/openrouter produced
+    provider="openai", model="gemma3:4b", base_url="http://localhost:11434"
+    — and load() wrote that disagreement back to disk on every read.
+    """
+
+    def test_openai_defaults_to_openai_model_not_ollama(self) -> None:
+        from superlocalmemory.core.model_catalog import DEFAULT_LOCAL_LLM, OPENAI_LLM
+
+        cfg = SLMConfig.for_mode(Mode.B, llm_provider="openai")
+        assert cfg.llm.provider == "openai"
+        assert cfg.llm.model == OPENAI_LLM
+        assert cfg.llm.model != DEFAULT_LOCAL_LLM
+        assert cfg.llm.api_base != "http://localhost:11434"
+
+    def test_anthropic_defaults_to_anthropic_model(self) -> None:
+        from superlocalmemory.core.model_catalog import ANTHROPIC_LLM, DEFAULT_LOCAL_LLM
+
+        cfg = SLMConfig.for_mode(Mode.B, llm_provider="anthropic")
+        assert cfg.llm.provider == "anthropic"
+        assert cfg.llm.model == ANTHROPIC_LLM
+        assert cfg.llm.model != DEFAULT_LOCAL_LLM
+        assert cfg.llm.api_base != "http://localhost:11434"
+
+    def test_azure_gets_no_invented_deployment_name(self) -> None:
+        """Azure's model is a per-account deployment name; there is no universal
+        default, so the template must leave it empty rather than guess."""
+        cfg = SLMConfig.for_mode(Mode.B, llm_provider="azure")
+        assert cfg.llm.provider == "azure"
+        assert cfg.llm.model == ""
+        assert cfg.llm.api_base != "http://localhost:11434"
+
+    def test_openrouter_defaults_to_hosted_model(self) -> None:
+        from superlocalmemory.core.model_catalog import (
+            DEFAULT_HOSTED_LLM,
+            DEFAULT_LOCAL_LLM,
+        )
+
+        cfg = SLMConfig.for_mode(Mode.B, llm_provider="openrouter")
+        assert cfg.llm.provider == "openrouter"
+        assert cfg.llm.model == DEFAULT_HOSTED_LLM
+        assert cfg.llm.model != DEFAULT_LOCAL_LLM
+        assert cfg.llm.api_base != "http://localhost:11434"
+
+    def test_unknown_provider_gets_no_model_and_no_endpoint(self) -> None:
+        cfg = SLMConfig.for_mode(Mode.B, llm_provider="some-future-provider")
+        assert cfg.llm.provider == "some-future-provider"
+        assert cfg.llm.model == ""
+        assert cfg.llm.api_base == ""
+
+    def test_default_is_still_ollama_with_its_local_endpoint(self) -> None:
+        from superlocalmemory.core.model_catalog import DEFAULT_LOCAL_LLM
+
+        cfg = SLMConfig.for_mode(Mode.B)
+        assert cfg.llm.provider == "ollama"
+        assert cfg.llm.model == DEFAULT_LOCAL_LLM
+        assert cfg.llm.api_base == "http://localhost:11434"
+
+    def test_explicit_model_and_endpoint_pass_through_unchanged(self) -> None:
+        cfg = SLMConfig.for_mode(
+            Mode.B,
+            llm_provider="ollama",
+            llm_model="llama3.2:latest",
+            llm_api_base="http://ollama-box:9999",
+        )
+        assert cfg.llm.model == "llama3.2:latest"
+        assert cfg.llm.api_base == "http://ollama-box:9999"
+
+    @pytest.mark.parametrize(
+        "provider",
+        ["ollama", "openai", "anthropic", "openrouter", "azure"],
+    )
+    def test_an_explicit_model_is_never_overwritten(self, provider: str) -> None:
+        cfg = SLMConfig.for_mode(
+            Mode.B, llm_provider=provider, llm_model="my-explicit-model",
+        )
+        assert cfg.llm.provider == provider
+        assert cfg.llm.model == "my-explicit-model"
+
+    def test_a_saved_openai_mode_b_config_loads_with_a_matching_pair(self, tmp_path: Path) -> None:
+        """The disagreement used to be re-persisted on every load(); the load
+        path must now produce a provider/model/base_url trio that agrees."""
+        import json
+
+        from superlocalmemory.core.model_catalog import OPENAI_LLM
+
+        cfg_path = tmp_path / "config.json"
+        cfg_path.write_text(
+            json.dumps({
+                "mode": "b",
+                "llm": {"provider": "openai", "model": "", "base_url": ""},
+            }),
+            encoding="utf-8",
+        )
+        loaded = SLMConfig.load(cfg_path)
+        assert loaded.mode == Mode.B
+        assert loaded.llm.provider == "openai"
+        assert loaded.llm.model == OPENAI_LLM
+        assert loaded.llm.api_base != "http://localhost:11434"
+
+
 # ---------------------------------------------------------------------------
 # db_path auto-computed
 # ---------------------------------------------------------------------------

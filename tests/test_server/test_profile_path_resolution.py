@@ -96,3 +96,54 @@ def test_dashboard_and_cli_agree_on_profile_dir(tmp_path, monkeypatch):
 def os_fspath(p) -> str:
     import os
     return os.fspath(p)
+
+
+# ---------------------------------------------------------------------------
+# Proxies must behave like real Paths: equality, hashing, never-frozen root
+# ---------------------------------------------------------------------------
+
+def test_proxy_equality_and_hash(tmp_path, monkeypatch):
+    """DynamicStatePath must compare/hash like the Path it stands for."""
+    monkeypatch.setenv("SLM_DATA_DIR", str(tmp_path))
+    import superlocalmemory.server.routes.helpers as helpers
+    assert helpers.MEMORY_DIR == tmp_path
+    assert helpers.DB_PATH == tmp_path / "memory.db"
+    assert hash(helpers.DB_PATH) == hash(tmp_path / "memory.db")
+    assert helpers.DB_PATH != tmp_path / "other.db"
+    assert len({helpers.DB_PATH, tmp_path / "memory.db"}) == 1
+
+
+def test_late_env_change_is_visible(tmp_path, monkeypatch):
+    """Heads differ from frozen proxies: no cache means a late export
+    takes effect on next access (daemons fix env at startup regardless)."""
+    first, second = tmp_path / "first", tmp_path / "second"
+    monkeypatch.setenv("SLM_DATA_DIR", str(first))
+    import superlocalmemory.server.routes.helpers as helpers
+    assert str(helpers.MEMORY_DIR) == str(first)
+    monkeypatch.setenv("SLM_DATA_DIR", str(second))
+    assert str(helpers.MEMORY_DIR) == str(second)
+
+
+def test_legacy_aliases_still_honoured(tmp_path, monkeypatch):
+    """SL_MEMORY_PATH / SLM_HOME keep working through the CLI precedence."""
+    for var in ("SL_MEMORY_PATH", "SLM_HOME"):
+        monkeypatch.delenv("SLM_DATA_DIR", raising=False)
+        monkeypatch.delenv("SL_MEMORY_PATH", raising=False)
+        monkeypatch.delenv("SLM_HOME", raising=False)
+        monkeypatch.setenv(var, str(tmp_path))
+        import superlocalmemory.server.routes.helpers as helpers
+        assert str(helpers.MEMORY_DIR) == str(tmp_path), var
+
+
+def test_env_beats_stale_home_config(tmp_path, monkeypatch):
+    """Env override wins even when the default config names a base_dir."""
+    import json
+    from unittest.mock import patch
+    fake_home = tmp_path / "home"
+    (fake_home / ".superlocalmemory").mkdir(parents=True)
+    (fake_home / ".superlocalmemory" / "config.json").write_text(
+        json.dumps({"base_dir": str(tmp_path / "stale")}))
+    monkeypatch.setenv("SLM_DATA_DIR", str(tmp_path / "live"))
+    with patch("pathlib.Path.home", return_value=fake_home):
+        import superlocalmemory.server.routes.helpers as helpers
+        assert str(helpers.MEMORY_DIR) == str(tmp_path / "live")
