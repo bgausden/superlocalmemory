@@ -1,0 +1,311 @@
+........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 14%]
+...........................FF.F......................................... [ 19%]
+........................................................................ [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 33%]
+........................................................................ [ 38%]
+.....................FF.............................s................... [ 43%]
+........................................................................ [ 48%]
+........................................................................ [ 52%]
+........................................................................ [ 57%]
+........................................................................ [ 62%]
+........................................................................ [ 67%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 81%]
+........................................................................ [ 86%]
+..................ssss.................................................. [ 91%]
+...............................................................FF....... [ 96%]
+............................................................             [100%]
+=================================== FAILURES ===================================
+________________________ test_read_only_tools_annotated ________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10ee357f0>
+tmp_path = PosixPath('/private/var/folders/21/96l_z7h174132q28_855tfnm0000gn/T/pytest-of-barryg/pytest-60/test_read_only_tools_annotated0')
+
+    def test_read_only_tools_annotated(monkeypatch, tmp_path):
+        """G1 — 32 tools carry readOnlyHint=True in the MCP server registry."""
+>       server_mod = _load_server_module(monkeypatch, tmp_path)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core/test_admission_tranche_g.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core/test_admission_tranche_g.py:38: in _load_server_module
+    import superlocalmemory.mcp.server as server_mod
+src/superlocalmemory/mcp/server.py:31: in <module>
+    from superlocalmemory.mcp.http_transport import SLMFastMCP
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # Copyright (c) 2026 Varun Pratap Bhardwaj / Qualixar
+    # Licensed under AGPL-3.0-or-later - see LICENSE file
+    # Part of SuperLocalMemory V4 | https://qualixar.com | https://varunpratap.com
+    
+    """Resource-safe Streamable-HTTP integration for mcp==2.0.0.
+    
+    mcp 2.0.0 deleted ``mcp.server.fastmcp.FastMCP``. Replacement is
+    ``mcp.server.mcpserver.MCPServer`` with the same ``.tool()`` decorator and
+    ``run(transport="stdio")``.
+    
+    Fully-stateless is the default (see ``remote_mode.mcp_stateless`` and
+    ``unified_daemon._configure_mcp_transport_settings``). Under
+    ``stateless_http=True``:
+    
+    * ``session_idle_timeout`` is illegal (SDK raises RuntimeError) and unused —
+      there are no transport sessions to reap.
+    * the EventStore (SSE Last-Event-ID resumability) is not used.
+    * therefore the old ``SLMFastMCP.streamable_http_app()`` override that
+      pre-created a ``StreamableHTTPSessionManager`` is gone — kwargs go
+      straight to ``MCPServer.streamable_http_app(...)``.
+    
+    Application-level ``session_init`` / ``close_session`` are orthogonal
+    (session_id is a str param persisted in the memories table) and unchanged.
+    """
+    
+    from __future__ import annotations
+    
+    import logging
+    
+>   from mcp.server.mcpserver import MCPServer
+E   ModuleNotFoundError: No module named 'mcp.server.mcpserver'
+
+src/superlocalmemory/mcp/http_transport.py:30: ModuleNotFoundError
+________________________ test_mesh_inbox_in_gated_tools ________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10eef9a20>
+tmp_path = PosixPath('/private/var/folders/21/96l_z7h174132q28_855tfnm0000gn/T/pytest-of-barryg/pytest-60/test_mesh_inbox_in_gated_tools0')
+
+    def test_mesh_inbox_in_gated_tools(monkeypatch, tmp_path):
+        """G2 — mesh_inbox is in _GATED_MCP_TOOLS after server registration."""
+>       _load_server_module(monkeypatch, tmp_path)
+
+tests/test_core/test_admission_tranche_g.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core/test_admission_tranche_g.py:38: in _load_server_module
+    import superlocalmemory.mcp.server as server_mod
+src/superlocalmemory/mcp/server.py:31: in <module>
+    from superlocalmemory.mcp.http_transport import SLMFastMCP
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # Copyright (c) 2026 Varun Pratap Bhardwaj / Qualixar
+    # Licensed under AGPL-3.0-or-later - see LICENSE file
+    # Part of SuperLocalMemory V4 | https://qualixar.com | https://varunpratap.com
+    
+    """Resource-safe Streamable-HTTP integration for mcp==2.0.0.
+    
+    mcp 2.0.0 deleted ``mcp.server.fastmcp.FastMCP``. Replacement is
+    ``mcp.server.mcpserver.MCPServer`` with the same ``.tool()`` decorator and
+    ``run(transport="stdio")``.
+    
+    Fully-stateless is the default (see ``remote_mode.mcp_stateless`` and
+    ``unified_daemon._configure_mcp_transport_settings``). Under
+    ``stateless_http=True``:
+    
+    * ``session_idle_timeout`` is illegal (SDK raises RuntimeError) and unused —
+      there are no transport sessions to reap.
+    * the EventStore (SSE Last-Event-ID resumability) is not used.
+    * therefore the old ``SLMFastMCP.streamable_http_app()`` override that
+      pre-created a ``StreamableHTTPSessionManager`` is gone — kwargs go
+      straight to ``MCPServer.streamable_http_app(...)``.
+    
+    Application-level ``session_init`` / ``close_session`` are orthogonal
+    (session_id is a str param persisted in the memories table) and unchanged.
+    """
+    
+    from __future__ import annotations
+    
+    import logging
+    
+>   from mcp.server.mcpserver import MCPServer
+E   ModuleNotFoundError: No module named 'mcp.server.mcpserver'
+
+src/superlocalmemory/mcp/http_transport.py:30: ModuleNotFoundError
+_______________________ test_real_registry_completeness ________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10ef801a0>
+tmp_path = PosixPath('/private/var/folders/21/96l_z7h174132q28_855tfnm0000gn/T/pytest-of-barryg/pytest-60/test_real_registry_completenes0')
+
+    def test_real_registry_completeness(monkeypatch, tmp_path):
+        """G4 — coverage_self_check(ENTERPRISE, server=real_server) does not raise.
+    
+        This is the machine-checked proof that every mutating MCP tool is gated.
+        With SLM_MCP_ALL_TOOLS=1 all 84 tools are registered; after G-tranche
+        annotations every read-only tool carries readOnlyHint=True so the dynamic
+        check in coverage_self_check finds zero ungated mutators.
+        """
+        (tmp_path / "config.toml").write_text('[deployment]\nmode = "enterprise"\n')
+        monkeypatch.setenv("SLM_MCP_CONFIG", str(tmp_path / "config.toml"))
+>       server_mod = _load_server_module(monkeypatch, tmp_path)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_core/test_admission_tranche_g.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_core/test_admission_tranche_g.py:38: in _load_server_module
+    import superlocalmemory.mcp.server as server_mod
+src/superlocalmemory/mcp/server.py:31: in <module>
+    from superlocalmemory.mcp.http_transport import SLMFastMCP
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    # Copyright (c) 2026 Varun Pratap Bhardwaj / Qualixar
+    # Licensed under AGPL-3.0-or-later - see LICENSE file
+    # Part of SuperLocalMemory V4 | https://qualixar.com | https://varunpratap.com
+    
+    """Resource-safe Streamable-HTTP integration for mcp==2.0.0.
+    
+    mcp 2.0.0 deleted ``mcp.server.fastmcp.FastMCP``. Replacement is
+    ``mcp.server.mcpserver.MCPServer`` with the same ``.tool()`` decorator and
+    ``run(transport="stdio")``.
+    
+    Fully-stateless is the default (see ``remote_mode.mcp_stateless`` and
+    ``unified_daemon._configure_mcp_transport_settings``). Under
+    ``stateless_http=True``:
+    
+    * ``session_idle_timeout`` is illegal (SDK raises RuntimeError) and unused —
+      there are no transport sessions to reap.
+    * the EventStore (SSE Last-Event-ID resumability) is not used.
+    * therefore the old ``SLMFastMCP.streamable_http_app()`` override that
+      pre-created a ``StreamableHTTPSessionManager`` is gone — kwargs go
+      straight to ``MCPServer.streamable_http_app(...)``.
+    
+    Application-level ``session_init`` / ``close_session`` are orthogonal
+    (session_id is a str param persisted in the memories table) and unchanged.
+    """
+    
+    from __future__ import annotations
+    
+    import logging
+    
+>   from mcp.server.mcpserver import MCPServer
+E   ModuleNotFoundError: No module named 'mcp.server.mcpserver'
+
+src/superlocalmemory/mcp/http_transport.py:30: ModuleNotFoundError
+________ TestTheVectorIsAttached.test_both_representations_are_written _________
+
+self = <tests.test_core.test_enrich_new_facts_now.TestTheVectorIsAttached object at 0x10cbd0910>
+engine = <superlocalmemory.core.engine.MemoryEngine object at 0x10fc9eba0>
+
+    def test_both_representations_are_written(self, engine: MemoryEngine) -> None:
+        """The column alone is not enough, and this is the trap worth pinning.
+    
+        Searching by meaning reads the vector projection, not the canonical
+        column. Writing only the column looks like success at the database level
+        and leaves the memory exactly as unfindable as before.
+        """
+        fact_id = _fact_without_a_vector(engine, "The Helsinki ledger reconciliation is deferred.")
+        assert _state(engine, fact_id) == ("null", 0), "test setup did not strip the vector"
+    
+>       assert engine.enrich_new_facts_now([fact_id]) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = enrich_new_facts_now(['1314a4c2eb59405c'])
+E        +    where enrich_new_facts_now = <superlocalmemory.core.engine.MemoryEngine object at 0x10fc9eba0>.enrich_new_facts_now
+
+tests/test_core/test_enrich_new_facts_now.py:123: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  superlocalmemory.storage.schema:schema.py:1010 additive column atomic_facts.quarantined not applied: no such table: atomic_facts
+WARNING  superlocalmemory.storage.schema:schema.py:1010 additive column atomic_facts.pinned not applied: no such table: atomic_facts
+WARNING  superlocalmemory.core.engine_wiring:engine_wiring.py:149 Ollama embedder not available (model=nomic-embed-text). Falling back.
+_ TestTheVectorIsAttached.test_a_fact_that_already_has_one_counts_without_being_re_embedded _
+
+self = <tests.test_core.test_enrich_new_facts_now.TestTheVectorIsAttached object at 0x10cbd0690>
+engine = <superlocalmemory.core.engine.MemoryEngine object at 0x10e39ae40>
+
+    def test_a_fact_that_already_has_one_counts_without_being_re_embedded(
+        self, engine: MemoryEngine,
+    ) -> None:
+        """It is already searchable, so it counts — and costs nothing.
+    
+        The returned number answers "how many of these can be found by meaning",
+        which is what the caller reports to the user. Returning 0 for a fact that
+        is already fully searchable would make the receipt say "wording only"
+        about a memory that is in fact findable.
+    
+        Three halves are asserted, and the third is the one that matters. The
+        count alone would pass on an implementation that re-embeds every time;
+        the embedder alone would pass on one that always returns 0; and both
+        together would still pass for a fact that has a vector in its canonical
+        column and no projection behind it — which is unreachable by a search on
+        meaning, and is exactly the state this number must not claim success for.
+        So the end state is checked too.
+        """
+        fact_id = engine.store_fast("Procurement confirmed the tariff schedule.")[0]
+        spy = MagicMock(wraps=engine._embedder)
+        spy._config = None
+        spy._available = getattr(engine._embedder, "_available", None)
+        engine._embedder = spy
+>       assert engine.enrich_new_facts_now([fact_id]) == 1, (
+            "a fact that is already searchable by meaning must count towards the "
+            "caller's receipt, otherwise the user is told it cannot be found"
+        )
+E       AssertionError: a fact that is already searchable by meaning must count towards the caller's receipt, otherwise the user is told it cannot be found
+E       assert 0 == 1
+E        +  where 0 = enrich_new_facts_now(['36b7d2e998984024'])
+E        +    where enrich_new_facts_now = <superlocalmemory.core.engine.MemoryEngine object at 0x10e39ae40>.enrich_new_facts_now
+
+tests/test_core/test_enrich_new_facts_now.py:158: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  superlocalmemory.storage.schema:schema.py:1010 additive column atomic_facts.quarantined not applied: no such table: atomic_facts
+WARNING  superlocalmemory.storage.schema:schema.py:1010 additive column atomic_facts.pinned not applied: no such table: atomic_facts
+WARNING  superlocalmemory.core.engine_wiring:engine_wiring.py:149 Ollama embedder not available (model=nomic-embed-text). Falling back.
+----------------------------- Captured stderr call -----------------------------
+
+⚠ Embedding worker did not respond within 180s.
+  Run: slm setup   (download models + verify)
+  Run: slm doctor  (diagnose issues)
+
+------------------------------ Captured log call -------------------------------
+WARNING  superlocalmemory.core.embeddings:embeddings.py:484 Embedding worker timed out after 180s. Run 'slm setup' to download models and verify installation.
+____________ TestConfigDefault.test_backbone_honours_config_default ____________
+
+self = <tests.test_retrieval.test_reasoning_effort.TestConfigDefault object at 0x10d55e780>
+
+    def test_backbone_honours_config_default(self):
+        bb = LLMBackbone(LLMConfig(provider="openrouter",
+                                   model="deepseek/deepseek-v4.1-flash",
+                                   api_key="sk-or-test",
+                                   reasoning_effort="low"))
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SLM_REASONING_EFFORT", None)
+>           assert bb._resolve_reasoning_effort(None) == "low"
+E           AssertionError: assert '' == 'low'
+E             
+E             - low
+
+tests/test_retrieval/test_reasoning_effort.py:195: AssertionError
+_______________ TestConfigDefault.test_precedence_arg_env_config _______________
+
+self = <tests.test_retrieval.test_reasoning_effort.TestConfigDefault object at 0x10d55e8b0>
+
+    def test_precedence_arg_env_config(self):
+        bb = LLMBackbone(LLMConfig(provider="openrouter",
+                                   model="deepseek/deepseek-v4.1-flash",
+                                   api_key="sk-or-test",
+                                   reasoning_effort="medium"))
+        with patch.dict(os.environ, {"SLM_REASONING_EFFORT": "low"}):
+            assert bb._resolve_reasoning_effort("high") == "high"
+            assert bb._resolve_reasoning_effort(None) == "low"
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SLM_REASONING_EFFORT", None)
+>           assert bb._resolve_reasoning_effort(None) == "medium"
+E           AssertionError: assert '' == 'medium'
+E             
+E             - medium
+
+tests/test_retrieval/test_reasoning_effort.py:211: AssertionError
+=============================== warnings summary ===============================
+../../.copilot/venv/lib/python3.14/site-packages/_pytest/config/__init__.py:1464
+  /Users/barryg/.copilot/venv/lib/python3.14/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: asyncio_mode
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_core/test_admission_tranche_g.py::test_read_only_tools_annotated
+FAILED tests/test_core/test_admission_tranche_g.py::test_mesh_inbox_in_gated_tools
+FAILED tests/test_core/test_admission_tranche_g.py::test_real_registry_completeness
+FAILED tests/test_core/test_enrich_new_facts_now.py::TestTheVectorIsAttached::test_both_representations_are_written
+FAILED tests/test_core/test_enrich_new_facts_now.py::TestTheVectorIsAttached::test_a_fact_that_already_has_one_counts_without_being_re_embedded
+FAILED tests/test_retrieval/test_reasoning_effort.py::TestConfigDefault::test_backbone_honours_config_default
+FAILED tests/test_retrieval/test_reasoning_effort.py::TestConfigDefault::test_precedence_arg_env_config
+7 failed, 1488 passed, 5 skipped, 1 warning in 237.35s (0:03:57)
+EXIT:1

@@ -1,0 +1,17 @@
+cases=8 calls=32 est_cost=$0.015
+- 'Who approved the Q3 prod deploy?'                     default=False low=None
+- 'When did Caroline join the LGBTQ support group?'      default=False low=False
+- 'What is the rollback procedure for the payments se'   default=False low=False
+- 'Who owns the data retention policy?'                  default=False low=False
+- 'Which model serves the recommendations endpoint?'     default=True low=True
+- 'What did the team decide about batch vs sync infer'   default=True low=True
+- 'Where is the staging database hosted?'                default=True low=True
+- 'Who is on call this week?'                            default=False low=False
+
+verdict agreement: 7/8
+truncation/unparseable: default=0/16 low=4/16
+mean reasoning tokens: default=245
+mean reasoning tokens: low=263
+refine query overlap (Jaccard): mean=0.14 n=5
+projected reasoning saving at 5931 req/day: $-0.13/day
+EXIT:0
